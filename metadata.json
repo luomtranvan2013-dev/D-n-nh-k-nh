@@ -1,0 +1,7 @@
+{
+  "name": "Nhà Kính IoT Trồng Cây Thông Minh",
+  "description": "Hệ thống giám sát môi trường nhà kính IoT, tưới tiêu tự động thông minh theo cảm biến & hồ sơ cây trồng, lịch 7 ngày, bảo vệ chống úng và AI nông nghiệp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
