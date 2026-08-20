@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { SensorData, Zone, PlantProfile, PestThreat, AiPestAnalysisResult, ActuatorDevice, UserRole } from '../types';
+import { SensorData, Zone, PlantProfile, PestThreat, AiPestAnalysisResult, ActuatorDevice, UserRole, NationalCropLookupResult, NationalPlantAuditResult } from '../types';
 import { evaluatePestAndDiseaseRisks } from '../services/pestRiskEngine';
+import { lookupNationalCropProfile, auditNationalPlantStatus } from '../services/nationalAgriService';
 import { 
   Sparkles, 
   Send, 
@@ -24,7 +25,15 @@ import {
   Info,
   Sliders,
   Sprout,
-  Calendar
+  Calendar,
+  Award,
+  Search,
+  Check,
+  BadgeCheck,
+  BookOpen,
+  FlaskConical,
+  Thermometer,
+  Layers
 } from 'lucide-react';
 
 interface AiAssistantViewProps {
@@ -37,6 +46,7 @@ interface AiAssistantViewProps {
   onToggleDevice?: (deviceId: string) => void;
   onAddLog?: (type: any, message: string, severity?: any) => void;
   userRole?: UserRole;
+  onUpdateProfiles?: (profiles: PlantProfile[]) => void;
 }
 
 interface ChatMessage {
@@ -55,10 +65,21 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
   devices = [],
   onToggleDevice,
   onAddLog,
-  userRole = 'owner'
+  userRole = 'owner',
+  onUpdateProfiles
 }) => {
-  const [activeTab, setActiveTab] = useState<'pest-warning' | 'advisor-chat' | 'diagnosis'>('pest-warning');
+  const [activeTab, setActiveTab] = useState<'pest-warning' | 'national-checkbot' | 'advisor-chat' | 'diagnosis'>('pest-warning');
   const [activeZoneId, setActiveZoneId] = useState<string>(selectedZoneId);
+
+  // National checkbot state
+  const [customCropQuery, setCustomCropQuery] = useState('');
+  const [isCropSearching, setIsCropSearching] = useState(false);
+  const [cropResult, setCropResult] = useState<NationalCropLookupResult | null>(null);
+  const [cropSearchError, setCropSearchError] = useState<string | null>(null);
+
+  // Live Audit State
+  const [isAuditingLive, setIsAuditingLive] = useState(false);
+  const [liveAuditResult, setLiveAuditResult] = useState<NationalPlantAuditResult | null>(null);
 
   const selectedZone = zones.find(z => z.id === activeZoneId) || zones[0];
   const currentProfile = plantProfiles.find(p => p.id === selectedZone?.plantProfileId) || plantProfiles[0];
@@ -97,6 +118,88 @@ Bạn có thể yêu cầu tôi lập phác đồ phòng trừ sinh học sớm,
   const [diagSymptoms, setDiagSymptoms] = useState('');
   const [diagResult, setDiagResult] = useState<string | null>(null);
   const [isDiagLoading, setIsDiagLoading] = useState(false);
+
+  // Search arbitrary crop in National Agricultural Database
+  const handleLookupCrop = async (cropQuery?: string) => {
+    const q = (cropQuery || customCropQuery).trim();
+    if (!q) return;
+
+    setIsCropSearching(true);
+    setCropSearchError(null);
+    setCropResult(null);
+
+    try {
+      const data = await lookupNationalCropProfile(q);
+      setCropResult(data);
+    } catch (err: any) {
+      setCropSearchError(err.message || 'Lỗi khi tra cứu dữ liệu cây trồng');
+    } finally {
+      setIsCropSearching(false);
+    }
+  };
+
+  // 1-Click Save Looked Up Crop into Greenhouse Profiles
+  const handleSaveToProfiles = () => {
+    if (!cropResult || !onUpdateProfiles) return;
+
+    const newProfile: PlantProfile = {
+      id: `plant-${Date.now()}`,
+      name: cropResult.name,
+      scientificName: cropResult.scientificName,
+      variety: cropResult.variety,
+      stage: cropResult.stage,
+      minSoilMoisture: cropResult.minSoilMoisture,
+      targetSoilMoisture: cropResult.targetSoilMoisture,
+      maxSoilMoisture: cropResult.maxSoilMoisture,
+      idealTempMin: cropResult.idealTempMin,
+      idealTempMax: cropResult.idealTempMax,
+      idealHumidityMin: cropResult.idealHumidityMin,
+      idealHumidityMax: cropResult.idealHumidityMax,
+      targetVpdMin: cropResult.targetVpdMin,
+      targetVpdMax: cropResult.targetVpdMax,
+      baseWaterMl: cropResult.baseWaterMl,
+      minRestMinutes: cropResult.minRestMinutes,
+      recommendedWateringsPerDay: cropResult.recommendedWateringsPerDay,
+      fertilizerPlan: cropResult.fertilizerPlan,
+      idealEc: cropResult.idealEc,
+      idealPh: cropResult.idealPh,
+      cycleDays: cropResult.cycleDays,
+      nationalStandardRef: cropResult.nationalStandardRef,
+      notes: cropResult.agronomicHighlights?.join('. '),
+      diseaseResistance: cropResult.keyPestsAndDiseases
+    };
+
+    onUpdateProfiles([...plantProfiles, newProfile]);
+    if (onAddLog) {
+      onAddLog('SYSTEM', `Checkbot đã thêm cây trồng tùy ý: "${newProfile.name}" vào danh sách hồ sơ`, 'INFO');
+    }
+    setMitigationSuccessMsg(`Đã thêm thành công hồ sơ cây trồng: ${newProfile.name} vào hệ thống!`);
+    setCropResult(null);
+  };
+
+  // Perform Live National Audit for Selected Zone
+  const handleTriggerLiveAudit = async () => {
+    setIsAuditingLive(true);
+    setLiveAuditResult(null);
+
+    try {
+      const res = await auditNationalPlantStatus(
+        currentProfile,
+        sensorData,
+        selectedZone,
+        pestAnalysis.vpdKpa
+      );
+      setLiveAuditResult(res);
+
+      if (onAddLog) {
+        onAddLog('SYSTEM', `AI Kiểm Định Chuẩn Quốc Gia [${currentProfile.name}]: Đạt ${res.healthScore} điểm (${res.complianceStatus})`, res.complianceStatus === 'DAT_CHUAN' ? 'INFO' : 'WARNING');
+      }
+    } catch (err: any) {
+      console.error(err);
+    } finally {
+      setIsAuditingLive(false);
+    }
+  };
 
   // Auto mitigation trigger state
   const [mitigationSuccessMsg, setMitigationSuccessMsg] = useState<string | null>(null);
@@ -315,6 +418,19 @@ Bạn có thể yêu cầu tôi lập phác đồ phòng trừ sinh học sớm,
         {/* Sub Navigation Bar */}
         <div className="mt-5 pt-4 border-t border-slate-800 flex gap-2 overflow-x-auto no-scrollbar text-xs">
           <button
+            onClick={() => setActiveTab('national-checkbot')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold transition ${
+              activeTab === 'national-checkbot'
+                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30'
+                : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700'
+            }`}
+          >
+            <Bot className="w-4 h-4 text-emerald-300" />
+            <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+            <span>Checkbot Cây Trồng & Chuẩn Quốc Gia</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('pest-warning')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold transition ${
               activeTab === 'pest-warning'
@@ -323,7 +439,7 @@ Bạn có thể yêu cầu tôi lập phác đồ phòng trừ sinh học sớm,
             }`}
           >
             <Bug className="w-4 h-4" />
-            <span>Ma Trận Nguy Cơ & Phác Đồ IPM ({pestAnalysis.threats.filter(t => t.riskScore >= 45).length} Mối Nguy)</span>
+            <span>Ma Trận Sâu Bệnh ({pestAnalysis.threats.filter(t => t.riskScore >= 45).length} Mối Nguy)</span>
           </button>
 
           <button
@@ -347,7 +463,7 @@ Bạn có thể yêu cầu tôi lập phác đồ phòng trừ sinh học sớm,
             }`}
           >
             <Stethoscope className="w-4 h-4" />
-            <span>Chẩn Đoán Bệnh Qua Triệu Chứng</span>
+            <span>Chẩn Đoán Bệnh</span>
           </button>
         </div>
       </div>
@@ -365,6 +481,319 @@ Bạn có thể yêu cầu tôi lập phác đồ phòng trừ sinh học sớm,
           >
             Đóng
           </button>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* TAB 0: NATIONAL AGRICULTURAL CHECKBOT & ARBITRARY CROP   */}
+      {/* ========================================================= */}
+      {activeTab === 'national-checkbot' && (
+        <div className="space-y-6">
+          {/* Top Feature Overview Card */}
+          <div className="bg-gradient-to-r from-emerald-950/60 via-slate-900 to-teal-950/60 border border-emerald-800/60 rounded-2xl p-5 shadow-lg space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-900/80 text-emerald-200 border border-emerald-700/60">
+                  <Award className="w-3.5 h-3.5 text-amber-400" /> Dữ Liệu Nông Nghiệp Quốc Gia Việt Nam
+                </span>
+                <h3 className="text-lg font-bold text-white mt-1.5">
+                  Checkbot Thêm Cây Tùy Ý & Kiểm Định Chuẩn Quốc Gia (TCVN / QCVN)
+                </h3>
+                <p className="text-xs text-slate-300 mt-1 max-w-2xl">
+                  Nhập bất kỳ loại cây trồng nào để AI tự động tra cứu chỉ số sinh học chuẩn Khuyến Nông (ngưỡng ẩm đất, nhiệt độ, VPD, lượng nước tưới, EC/pH và phác đồ phân bón). Đồng thời đối chiếu số liệu cảm biến hiện tại của nhà kính với chuẩn quốc gia.
+                </p>
+              </div>
+
+              <button
+                onClick={handleTriggerLiveAudit}
+                disabled={isAuditingLive}
+                className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition flex items-center gap-2 shadow-lg shadow-emerald-900/30 whitespace-nowrap self-start md:self-auto"
+              >
+                {isAuditingLive ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Đang kiểm định...</span>
+                  </>
+                ) : (
+                  <>
+                    <Activity className="w-4 h-4 text-emerald-200" />
+                    <span>Kiểm Định Ngay Vùng Đang Chọn</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Section 1: Arbitrary Crop Lookup Tool */}
+          <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+            <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
+              <Bot className="w-5 h-5 text-emerald-400" />
+              <h4 className="font-bold text-base text-white">Tra Cứu & Thêm Cây Trồng Tùy Ý</h4>
+            </div>
+
+            {/* Search Bar */}
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  value={customCropQuery}
+                  onChange={(e) => setCustomCropQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleLookupCrop();
+                  }}
+                  placeholder="Nhập tên cây trồng bất kỳ (Ví dụ: Dưa lưới Huỳnh Long, Lan Hồ Điệp, Sầu Riêng con, Rau bina...)"
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-10 pr-3 py-2.5 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={isCropSearching || !customCropQuery.trim()}
+                onClick={() => handleLookupCrop()}
+                className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition flex items-center gap-2 shadow-md shadow-emerald-900/30 whitespace-nowrap"
+              >
+                {isCropSearching ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Đang xử lý...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4 text-amber-300" />
+                    <span>AI Tra Cứu Quốc Gia</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Quick Sample Chips */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
+              <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                <Sparkles className="w-3 h-3 text-emerald-400" /> Gợi ý nhanh:
+              </span>
+              {[
+                'Dưa lưới Huỳnh Long',
+                'Hoa Lan Hồ Điệp',
+                'Cây Sầu Riêng con',
+                'Ớt hiểm cay',
+                'Rau bina Chân Vịt',
+                'Dâu tây Hana Mộc Châu',
+                'Cà chua bi bạch tuộc',
+                'Cây Trà Hoa Vàng',
+                'Nấm Đông Trùng Hạ Thảo'
+              ].map((crop, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => {
+                    setCustomCropQuery(crop);
+                    handleLookupCrop(crop);
+                  }}
+                  className="px-2.5 py-1 bg-slate-800 hover:bg-emerald-950/60 hover:text-emerald-300 hover:border-emerald-700/60 border border-slate-700 rounded-lg text-slate-300 text-[11px] transition"
+                >
+                  + {crop}
+                </button>
+              ))}
+            </div>
+
+            {/* Error banner */}
+            {cropSearchError && (
+              <div className="p-3 bg-rose-950/40 border border-rose-800 rounded-xl text-xs text-rose-200 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+                <span>{cropSearchError}</span>
+              </div>
+            )}
+
+            {/* Searching indicator */}
+            {isCropSearching && (
+              <div className="p-8 text-center space-y-3 bg-slate-800/30 rounded-2xl border border-slate-800">
+                <RefreshCw className="w-8 h-8 text-emerald-400 animate-spin mx-auto" />
+                <h4 className="text-sm font-bold text-white">Đang kết nối Dữ liệu Nông nghiệp Quốc gia...</h4>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  Trích xuất Quy chuẩn kỹ thuật TCVN, tính toán ngưỡng ẩm đất tối ưu, VPD và phác đồ dinh dưỡng cho "{customCropQuery}".
+                </p>
+              </div>
+            )}
+
+            {/* Search Result Card */}
+            {cropResult && !isCropSearching && (
+              <div className="bg-slate-800/80 border border-emerald-700/60 rounded-2xl p-5 space-y-4 shadow-xl">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-700 pb-3">
+                  <div>
+                    <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950 px-2 py-0.5 rounded border border-emerald-800">
+                      {cropResult.variety}
+                    </span>
+                    <h4 className="text-lg font-bold text-white mt-1">{cropResult.name}</h4>
+                    <p className="text-xs text-slate-400 italic">{cropResult.scientificName}</p>
+                  </div>
+
+                  <div className="text-right">
+                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-900/60 text-emerald-200 border border-emerald-700/60 inline-block">
+                      Chu kỳ vụ: {cropResult.cycleDays} ngày
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 p-2.5 bg-emerald-950/40 border border-emerald-800/60 rounded-xl text-xs text-emerald-200">
+                  <Award className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                  <div>
+                    <strong className="text-white block">Căn cứ Quy chuẩn Quốc Gia:</strong>
+                    <span className="text-[11px] text-slate-300">{cropResult.nationalStandardRef}</span>
+                  </div>
+                </div>
+
+                {/* Metrics Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="p-3 bg-slate-900/80 rounded-xl border border-slate-700">
+                    <span className="text-slate-400 text-[10px] block">Độ Ẩm Đất Tưới</span>
+                    <div className="flex items-baseline gap-1 mt-0.5">
+                      <span className="text-amber-400 font-bold">{cropResult.minSoilMoisture}%</span>
+                      <span className="text-slate-500">→</span>
+                      <span className="text-emerald-400 font-bold text-base">{cropResult.targetSoilMoisture}%</span>
+                      <span className="text-slate-500">→</span>
+                      <span className="text-rose-400 font-bold">{cropResult.maxSoilMoisture}%</span>
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-slate-900/80 rounded-xl border border-slate-700">
+                    <span className="text-slate-400 text-[10px] block">Nhiệt & Ẩm Khí Lý Tưởng</span>
+                    <strong className="text-white block mt-0.5">{cropResult.idealTempMin}°C - {cropResult.idealTempMax}°C</strong>
+                    <span className="text-cyan-300 text-[11px] block mt-0.5">RH {cropResult.idealHumidityMin}% - {cropResult.idealHumidityMax}%</span>
+                  </div>
+
+                  <div className="p-3 bg-slate-900/80 rounded-xl border border-slate-700">
+                    <span className="text-slate-400 text-[10px] block">Lượng Nước & Nghỉ</span>
+                    <strong className="text-white block mt-0.5">{cropResult.baseWaterMl} ml / lần</strong>
+                    <span className="text-slate-400 text-[11px] block mt-0.5">{cropResult.recommendedWateringsPerDay} lần/ngày (Nghỉ {cropResult.minRestMinutes}p)</span>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-purple-950/30 border border-purple-800/40 rounded-xl text-xs space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-purple-300 flex items-center gap-1">
+                      <FlaskConical className="w-3.5 h-3.5 text-purple-400" /> Dinh Dưỡng NPK Chuẩn:
+                    </span>
+                    <span className="text-purple-200">EC: {cropResult.idealEc} | pH: {cropResult.idealPh}</span>
+                  </div>
+                  <p className="text-slate-300 text-[11px]">{cropResult.fertilizerPlan}</p>
+                </div>
+
+                {/* 1-Click Add Action */}
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-700">
+                  <button
+                    onClick={() => setCropResult(null)}
+                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs rounded-xl"
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    onClick={handleSaveToProfiles}
+                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-2 shadow-lg shadow-emerald-900/30"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>Lưu & Thêm Vào Hồ Sơ Nhà Kính</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Section 2: Live Status Audit against National Standards */}
+          <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Activity className="w-5 h-5 text-teal-400" />
+                <h4 className="font-bold text-base text-white">
+                  Kiểm Định Tình Trạng Thực Tế Theo Chuẩn Quốc Gia ({selectedZone?.name} - {currentProfile?.name})
+                </h4>
+              </div>
+              <button
+                onClick={handleTriggerLiveAudit}
+                disabled={isAuditingLive}
+                className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl transition flex items-center gap-1.5 border border-slate-700"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isAuditingLive ? 'animate-spin' : ''}`} />
+                <span>Cập Nhật Đánh Giá</span>
+              </button>
+            </div>
+
+            {liveAuditResult ? (
+              <div className="space-y-4 text-xs">
+                <div className="p-4 rounded-2xl bg-slate-800/80 border border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <span className="text-[11px] text-slate-400 block">Điểm Sức Khỏe Sinh Học:</span>
+                    <div className="flex items-baseline gap-2 mt-0.5">
+                      <span className="text-3xl font-extrabold text-white">{liveAuditResult.healthScore}</span>
+                      <span className="text-slate-400">/ 100 Điểm</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className={`px-3 py-1.5 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 ${
+                      liveAuditResult.complianceStatus === 'DAT_CHUAN'
+                        ? 'bg-emerald-950 text-emerald-300 border border-emerald-600'
+                        : liveAuditResult.complianceStatus === 'CAN_HIEU_CHINH'
+                        ? 'bg-amber-950 text-amber-300 border border-amber-600'
+                        : 'bg-rose-950 text-rose-300 border border-rose-600'
+                    }`}>
+                      <BadgeCheck className="w-4 h-4" />
+                      {liveAuditResult.complianceStatus === 'DAT_CHUAN' ? 'ĐẠT CHUẨN QUỐC GIA' :
+                       liveAuditResult.complianceStatus === 'CAN_HIEU_CHINH' ? 'CẦN HIỆU CHỈNH VI KHÍ HẬU' : 'CẢNH BÁO NGUY CƠ'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-slate-800/50 rounded-xl border border-slate-700/60">
+                  <strong className="text-slate-300 block mb-1">Nhận Định Tình Trạng Sinh Trưởng:</strong>
+                  <p className="text-slate-300 leading-relaxed">{liveAuditResult.growthEvaluation}</p>
+                </div>
+
+                <div className="border border-slate-800 rounded-xl overflow-hidden">
+                  <div className="bg-slate-800/80 px-3 py-2 font-semibold text-slate-300 border-b border-slate-800 text-[11px]">
+                    Bảng Đối Chiếu Chỉ Số Cảm Biến Thực Tế vs Chuẩn Nông Nghiệp Quốc Gia
+                  </div>
+                  <div className="divide-y divide-slate-800/60">
+                    {liveAuditResult.metricsComparison?.map((m, idx) => (
+                      <div key={idx} className="p-3 bg-slate-900/60 flex items-start justify-between gap-3 text-xs">
+                        <div>
+                          <strong className="text-white block">{m.metric}</strong>
+                          <span className="text-slate-400 text-[11px]">Đo được: <strong className="text-emerald-300">{m.actual}</strong> | Chuẩn: {m.standard}</span>
+                          <p className="text-slate-300 text-[11px] mt-0.5">{m.evaluation}</p>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
+                          m.status === 'OPTIMAL' ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' :
+                          m.status === 'SLIGHT_DEV' ? 'bg-amber-950 text-amber-300 border border-amber-800' :
+                          'bg-rose-950 text-rose-300 border border-rose-800'
+                        }`}>
+                          {m.status === 'OPTIMAL' ? 'Tối ưu' : m.status === 'SLIGHT_DEV' ? 'Lệch nhẹ' : 'Cảnh báo'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {liveAuditResult.immediateInterventions && liveAuditResult.immediateInterventions.length > 0 && (
+                  <div className="p-3.5 bg-emerald-950/30 border border-emerald-800/50 rounded-xl space-y-1.5">
+                    <strong className="text-emerald-300 block text-xs flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-amber-400" /> Hành Động Khuyến Nghị Can Thiệp Ngay:
+                    </strong>
+                    <ul className="list-disc list-inside space-y-1 text-slate-300 text-[11px]">
+                      {liveAuditResult.immediateInterventions.map((act, i) => (
+                        <li key={i}>{act}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="p-6 bg-slate-950/60 rounded-xl border border-slate-800 text-center space-y-2">
+                <Award className="w-8 h-8 text-slate-500 mx-auto" />
+                <h5 className="text-sm font-bold text-slate-200">Chưa Thực Hiện Kiểm Định Cho Vùng Này</h5>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  Bấm nút "Kiểm Định Ngay Vùng Đang Chọn" ở trên để AI đối chiếu số liệu cảm biến hiện tại với Tiêu chuẩn Nông nghiệp Quốc gia {currentProfile.nationalStandardRef || 'TCVN'}.
+                </p>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

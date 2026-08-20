@@ -20,6 +20,68 @@ export interface PlantProfile {
   recommendedWateringsPerDay: number;
   fertilizerPlan?: string;
   notes?: string;
+  // National Agricultural Standard Fields
+  nationalStandardRef?: string; // e.g. "TCVN 11892-1:2017 & TT Khuyến Nông Quốc Gia"
+  targetVpdMin?: number; // kPa (e.g. 0.8)
+  targetVpdMax?: number; // kPa (e.g. 1.2)
+  idealEc?: string; // mS/cm (e.g. "1.8 - 2.4 mS/cm")
+  idealPh?: string; // e.g. "5.8 - 6.5"
+  cycleDays?: number; // e.g. 75-90 ngày
+  diseaseResistance?: string[];
+  lastNationalAudit?: {
+    auditedAt: string;
+    healthScore: number; // 0..100
+    status: 'OPTIMAL' | 'WARNING' | 'CRITICAL';
+    summary: string;
+    recommendation: string;
+    standardRef: string;
+  };
+}
+
+export interface NationalCropLookupResult {
+  name: string;
+  scientificName: string;
+  variety: string;
+  stage: GrowthStage;
+  minSoilMoisture: number;
+  targetSoilMoisture: number;
+  maxSoilMoisture: number;
+  idealTempMin: number;
+  idealTempMax: number;
+  idealHumidityMin: number;
+  idealHumidityMax: number;
+  targetVpdMin: number;
+  targetVpdMax: number;
+  baseWaterMl: number;
+  recommendedWateringsPerDay: number;
+  minRestMinutes: number;
+  fertilizerPlan: string;
+  idealEc: string;
+  idealPh: string;
+  cycleDays: number;
+  nationalStandardRef: string;
+  agronomicHighlights: string[];
+  keyPestsAndDiseases: string[];
+  cultivationMethod: string;
+}
+
+export interface NationalPlantAuditResult {
+  plantName: string;
+  zoneName: string;
+  healthScore: number; // 0..100
+  complianceStatus: 'DAT_CHUAN' | 'CAN_HIEU_CHINH' | 'CANH_BAO_NGUY_CO';
+  growthEvaluation: string;
+  metricsComparison: {
+    metric: string;
+    actual: string;
+    standard: string;
+    status: 'OPTIMAL' | 'SLIGHT_DEV' | 'CRITICAL';
+    evaluation: string;
+  }[];
+  nationalStandardRef: string;
+  immediateInterventions: string[];
+  longTermAdvice: string;
+  auditedAt: string;
 }
 
 export interface Zone {
@@ -144,6 +206,23 @@ export interface DaySchedule {
   dayIndex: number; // 0..6
   dayLabel: string; // "Thứ Hai (Ngày 1)"
   actions: ScheduleAction[];
+}
+
+export type ScheduleRepeatMode = 'INFINITE' | 'FIXED_WEEKS' | 'ODD_EVEN_WEEKS' | 'CUSTOM_DAYS';
+
+export interface ScheduleRepeatConfig {
+  enabled: boolean;
+  mode: ScheduleRepeatMode;
+  totalWeeks: number; // e.g. 4, 8, 12 weeks
+  currentWeek: number; // e.g. 1
+  startDayIndex: number; // 0..6 (Day to start cycle from)
+  completedCycles: number; // Count of completed 7-day cycles
+  skipOnHighMoistureOrRain: boolean; // Auto-skip if rain/humidity > 85%
+  autoWeatherCompensation: boolean; // Auto +15% water on hot days
+  selectedActiveDays: number[]; // e.g. [0,1,2,3,4,5,6] or [0,2,4,6]
+  oddWeekFactor: number; // 1.0 (100%)
+  evenWeekFactor: number; // 0.85 (85% for lower water weeks)
+  lastCycleCompletionDate?: string;
 }
 
 export interface RuleCondition {

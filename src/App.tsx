@@ -9,7 +9,8 @@ import {
   SystemLog, 
   SystemAlert, 
   UserRole,
-  PulseState
+  PulseState,
+  ScheduleRepeatConfig
 } from './types';
 import { 
   initialSensorData, 
@@ -38,7 +39,7 @@ import { LogsAlertsView } from './components/LogsAlertsView';
 
 export default function App() {
   // Navigation
-  const [currentTab, setCurrentTab] = useState<string>('dashboard');
+  const [currentTab, setCurrentTab] = useState<string>('ai-assistant');
   const [userRole, setUserRole] = useState<UserRole>('admin');
 
   // Core IoT Greenhouse States
@@ -51,7 +52,19 @@ export default function App() {
   const [logs, setLogs] = useState<SystemLog[]>(initialLogs);
   const [alerts, setAlerts] = useState<SystemAlert[]>(initialAlerts);
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
-  const [repeatScheduleCycle, setRepeatScheduleCycle] = useState<boolean>(true);
+  const [repeatConfig, setRepeatConfig] = useState<ScheduleRepeatConfig>({
+    enabled: true,
+    mode: 'INFINITE',
+    totalWeeks: 8,
+    currentWeek: 1,
+    startDayIndex: 0,
+    completedCycles: 0,
+    skipOnHighMoistureOrRain: true,
+    autoWeatherCompensation: true,
+    selectedActiveDays: [0, 1, 2, 3, 4, 5, 6],
+    oddWeekFactor: 1.0,
+    evenWeekFactor: 0.85
+  });
 
   // Simulation Lab State
   const [simulatedTime, setSimulatedTime] = useState<string>('08:30');
@@ -193,6 +206,17 @@ export default function App() {
     addLog('IRRIGATION', `Bắt đầu chu trình tưới ngắt quãng (Pulse-Soak) ${totalMl}ml chia ${pulseCount} đợt cho ${targetZone.name}.`, 'INFO', totalMl);
   };
 
+  // Reset schedule repeat cycle
+  const handleResetCycle = () => {
+    setCurrentDayIndex(0);
+    setRepeatConfig(prev => ({
+      ...prev,
+      currentWeek: 1,
+      completedCycles: 0
+    }));
+    addLog('SYSTEM', 'Đã đặt lại tiến trình chu kỳ 7 ngày về Tuần 1 / Thứ Hai.', 'INFO');
+  };
+
   // Pulse & Soak Timer Effect (Real-time seconds tick)
   useEffect(() => {
     if (!pulseState.active) return;
@@ -277,7 +301,29 @@ export default function App() {
 
         if (nextHour < h) {
           // Next day in 7-day schedule
-          setCurrentDayIndex(d => (d + 1) % 7);
+          setCurrentDayIndex(d => {
+            if (d >= 6) {
+              // Reached end of 7-day schedule (Sunday)
+              if (repeatConfig.enabled) {
+                setRepeatConfig(prev => {
+                  const nextWeek = prev.mode === 'FIXED_WEEKS'
+                    ? (prev.currentWeek >= prev.totalWeeks ? 1 : prev.currentWeek + 1)
+                    : prev.currentWeek + 1;
+                  return {
+                    ...prev,
+                    completedCycles: prev.completedCycles + 1,
+                    currentWeek: nextWeek
+                  };
+                });
+                addLog('SYSTEM', `Hoàn thành chu kỳ 7 ngày! Tự động lặp lại chu kỳ mới (Bắt đầu Thứ Hai).`, 'INFO');
+                return 0; // Wrap back to Monday
+              } else {
+                addLog('SYSTEM', `Hoàn thành chu kỳ 7 ngày. Lặp lại đang tắt (Giữ nguyên ngày cuối).`, 'INFO');
+                return 6;
+              }
+            }
+            return d + 1;
+          });
         }
 
         const formatted = `${String(nextHour).padStart(2, '0')}:${String(nextMin).padStart(2, '0')}`;
@@ -298,7 +344,7 @@ export default function App() {
     }, 3000 / simSpeed);
 
     return () => clearInterval(interval);
-  }, [isSimRunning, simSpeed, sensorData.airTemp, pulseState.active, pulseState.zoneId]);
+  }, [isSimRunning, simSpeed, sensorData.airTemp, pulseState.active, pulseState.zoneId, repeatConfig.enabled, repeatConfig.mode, repeatConfig.totalWeeks, repeatConfig.currentWeek, addLog]);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-emerald-500 selection:text-slate-950">
@@ -336,8 +382,10 @@ export default function App() {
             zones={zones}
             currentDayIndex={currentDayIndex}
             userRole={userRole}
-            repeatCycle={repeatScheduleCycle}
-            setRepeatCycle={setRepeatScheduleCycle}
+            repeatConfig={repeatConfig}
+            onUpdateRepeatConfig={setRepeatConfig}
+            onResetCycle={handleResetCycle}
+            onAddLog={addLog}
           />
         )}
 
@@ -346,6 +394,9 @@ export default function App() {
             profiles={plantProfiles}
             onUpdateProfiles={setPlantProfiles}
             userRole={userRole}
+            sensorData={sensorData}
+            zones={zones}
+            onAddLog={addLog}
           />
         )}
 
@@ -402,6 +453,7 @@ export default function App() {
             onToggleDevice={handleToggleDevice}
             onAddLog={addLog}
             userRole={userRole}
+            onUpdateProfiles={setPlantProfiles}
           />
         )}
 
