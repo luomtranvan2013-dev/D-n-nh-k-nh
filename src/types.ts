@@ -252,9 +252,204 @@ export interface SensorData {
   lightLux: number; // lux
   co2Ppm: number; // ppm
   waterFlowRate: number; // ml/s
+  waterFlowRateLpm?: number; // Liters per minute
   flowVolumeToday: number; // ml
   sensorFault: boolean;
   lastHeartbeat: string;
+}
+
+// ----------------------------------------------------
+// 1. CROP BATCH / SEASON LOGS (Nhật ký cây trồng / mùa vụ)
+// ----------------------------------------------------
+export interface CareLogEntry {
+  id: string;
+  timestamp: string;
+  type: 'WATER' | 'FERTILIZE' | 'PRUNE' | 'PEST_TREATMENT' | 'NOTE' | 'STAGE_CHANGE' | 'HARVEST';
+  title: string;
+  description: string;
+  performer: string;
+  waterAmountMl?: number;
+  nutrientFormula?: string;
+  photoUrl?: string;
+}
+
+export interface CropBatch {
+  id: string;
+  batchCode: string; // e.g. "LOT-2026-TM01"
+  zoneId: string;
+  plantProfileId: string;
+  name: string;
+  variety: string;
+  plantCount: number;
+  sowingDate: string; // Ngày gieo hạt
+  transplantDate: string; // Ngày cấy/trồng vào bầu
+  currentAgeDays: number; // Tuổi cây tính theo ngày
+  currentStage: GrowthStage;
+  expectedHarvestDate: string; // Dự kiến thu hoạch
+  targetYieldKg: number;
+  actualHarvestKg?: number;
+  status: 'ACTIVE' | 'HARVESTING' | 'COMPLETED' | 'CANCELLED';
+  careLogs: CareLogEntry[];
+  nutrientFormula: string;
+  notes?: string;
+}
+
+// ----------------------------------------------------
+// 2. FERTIGATION (Tưới Dinh Dưỡng Thông Minh A/B/Flush)
+// ----------------------------------------------------
+export type FertigationMixMode = 'WATER_ONLY' | 'NUTRIENT_A' | 'NUTRIENT_B' | 'BALANCED_AB' | 'FLUSH_LINE';
+
+export interface FertigationChannelState {
+  channel: 'WATER' | 'A' | 'B' | 'FLUSH';
+  name: string;
+  active: boolean;
+  flowRateLpm: number;
+  ratioPercent: number; // e.g. 50% A, 50% B
+}
+
+export interface FertigationRecipe {
+  id: string;
+  name: string;
+  targetEc: number; // mS/cm
+  targetPh: number; // e.g. 6.0
+  ratioA: number; // %
+  ratioB: number; // %
+  flushDurationSec: number; // Thời gian xả sạch ống sau khi tưới dinh dưỡng
+  description: string;
+}
+
+// ----------------------------------------------------
+// 3. IRRIGATION DECISION ENGINE & EXPLAINABILITY ("Tại sao hệ thống làm vậy?")
+// ----------------------------------------------------
+export interface DecisionFactorTree {
+  criterion: string;
+  status: 'PASS' | 'RESTRICT' | 'BLOCK' | 'BOOST';
+  weight: number;
+  details: string;
+  measuredValue: string | number;
+  threshold: string | number;
+}
+
+export interface IrrigationBrainDecision {
+  timestamp: string;
+  zoneId: string;
+  zoneName: string;
+  plantName: string;
+  cropAgeDays?: number;
+  stage: GrowthStage;
+  shouldWater: boolean;
+  actionType: 'WATER' | 'FERTIGATE_AB' | 'MIST' | 'SKIP_DELAY' | 'FAILSAFE_HALT';
+  mode: 'AUTO' | 'SCHEDULE_ENFORCED' | 'MANUAL';
+  targetVolumeMl: number;
+  volumePerPlantMl: number;
+  pulsePlan: {
+    enabled: boolean;
+    pulsesCount: number;
+    pulseVolumeMl: number;
+    soakTimeMinutes: number;
+  };
+  humanExplanation: string; // "06:00 có lịch 500ml, nhưng độ ẩm đất đang 72% > 65%..."
+  decisionFactors: DecisionFactorTree[];
+  weatherInfluence: {
+    forecastSummary: string;
+    temperatureAdjustment: number;
+    humidityAdjustment: number;
+  };
+  failsafeTriggered: boolean;
+  failsafeReason?: string;
+}
+
+// ----------------------------------------------------
+// 4. DIGITAL TWIN (Bản sao số nhà kính)
+// ----------------------------------------------------
+export interface DigitalTwinZoneNode {
+  id: string;
+  code: string; // 'Zone A'
+  name: string;
+  plantName: string;
+  stage: GrowthStage;
+  ageDays: number;
+  soilMoisture: number;
+  targetMoisture: number;
+  soilTemp: number;
+  valveState: boolean;
+  valveFlowLpm: number;
+  alertLevel: 'NORMAL' | 'WARNING' | 'CRITICAL';
+  activeNutrient: FertigationMixMode;
+  lastWateredAgo: string;
+  cameraAvailable: boolean;
+  x: number; // percentage in blueprint
+  y: number;
+  width: number;
+  height: number;
+}
+
+// ----------------------------------------------------
+// 5. HARDWARE HEALTH & FAILSAFE
+// ----------------------------------------------------
+export interface HardwareComponentHealth {
+  id: string;
+  name: string;
+  category: 'MCU' | 'SENSOR' | 'PUMP' | 'VALVE' | 'FILTER' | 'DOSING';
+  status: 'HEALTHY' | 'DEGRADED' | 'FAULT' | 'OFFLINE';
+  lastPing: string;
+  rssi?: number;
+  uptimeHours?: number;
+  operatingHoursTotal?: number;
+  maintenanceCycleHours?: number;
+  maintenanceDue: boolean;
+  batteryPercent?: number;
+  details: string;
+}
+
+// ----------------------------------------------------
+// 6. ZONE CAMERA & AI VISION (Giám sát ảnh + Human Confirmation)
+// ----------------------------------------------------
+export interface CameraAnomalyDetection {
+  id: string;
+  zoneId: string;
+  zoneName: string;
+  timestamp: string;
+  imageUrl: string;
+  issueTitle: string;
+  issueCategory: 'YELLOWING' | 'WILTING' | 'LEAF_SPOT' | 'PEST' | 'HEALTHY';
+  confidencePercent: number; // 0..100%
+  aiAnalysis: string;
+  suggestedAction: string;
+  userConfirmation: 'PENDING' | 'CONFIRMED_ACTION' | 'FALSE_ALARM';
+  confirmedAt?: string;
+  confirmedBy?: string;
+}
+
+// ----------------------------------------------------
+// 7. FARM ECONOMICS & EFFICIENCY ANALYTICS
+// ----------------------------------------------------
+export interface FarmEfficiencyAnalytics {
+  dailyWaterUsedLiters: number;
+  waterPerPlantMlDaily: number;
+  waterPerKgYieldEstimated: number; // Lít / kg
+  electricityConsumptionKwh: number;
+  estimatedElectricityCostVnd: number;
+  nutrientAConsumedMl: number;
+  nutrientBConsumedMl: number;
+  nutrientCostVnd: number;
+  totalOperatingCostTodayVnd: number;
+  microclimateComplianceRate: number; // % of time within optimal range
+  pumpTotalRuntimeMinutes: number;
+  yieldForecastKg: number;
+}
+
+// ----------------------------------------------------
+// 8. NATURAL LANGUAGE CHECKBOT WITH PREVIEW & CONFIRM
+// ----------------------------------------------------
+export interface BotActionPreview {
+  actionType: 'TRIGGER_WATER' | 'UPDATE_SCHEDULE' | 'CHANGE_MODE' | 'TRIGGER_FERTIGATION' | 'SET_PROFILE';
+  targetZoneId: string;
+  targetZoneName: string;
+  parameters: Record<string, any>;
+  previewMessage: string;
+  requiresConfirmation: boolean;
+  isConfirmed?: boolean;
 }
 
 export interface PulseWateringState {

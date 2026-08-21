@@ -16,7 +16,14 @@ import {
   Sparkles, 
   Radio, 
   Bell, 
-  Sliders
+  Sliders,
+  FlaskConical,
+  Camera,
+  Bot,
+  ShieldAlert,
+  TrendingUp,
+  Maximize2,
+  RotateCw
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -31,7 +38,26 @@ interface NavbarProps {
   onEmergencyStop: () => void;
   unreadAlertCount: number;
   isOnline: boolean;
+  onOpenCheckbot?: () => void;
+  currentDayIndex?: number;
+  repeatConfig?: {
+    enabled: boolean;
+    mode: 'INFINITE' | 'FIXED_WEEKS';
+    currentWeek: number;
+    totalWeeks: number;
+    completedCycles: number;
+  };
 }
+
+const DAY_NAMES = [
+  'Thứ Hai',
+  'Thứ Ba',
+  'Thứ Tư',
+  'Thứ Năm',
+  'Thứ Sáu',
+  'Thứ Bảy',
+  'Chủ Nhật'
+];
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentTab,
@@ -44,18 +70,26 @@ export const Navbar: React.FC<NavbarProps> = ({
   isEmergencyStopped,
   onEmergencyStop,
   unreadAlertCount,
-  isOnline
+  isOnline,
+  onOpenCheckbot,
+  currentDayIndex = 3,
+  repeatConfig
 }) => {
   const tabs = [
+    { id: 'schedule', label: 'Lịch 7 Ngày & Tuần Hoàn 🔄', icon: Calendar },
     { id: 'dashboard', label: 'Tổng Quan', icon: Layers },
-    { id: 'schedule', label: 'Lịch 7 Ngày', icon: Calendar },
-    { id: 'profiles', label: 'Hồ Sơ Cây', icon: BookOpen },
+    { id: 'digital-twin', label: 'Digital Twin (Bản Sao Số)', icon: Maximize2 },
+    { id: 'fertigation', label: 'Fertigation & Lưu Lượng', icon: FlaskConical },
+    { id: 'batches', label: 'Nhật Ký Mùa Vụ', icon: Sprout },
+    { id: 'camera-ai', label: 'Camera AI Giám Sát', icon: Camera },
+    { id: 'profiles', label: 'Hồ Sơ Cây & TCVN', icon: BookOpen },
     { id: 'rules', label: 'Rule Engine', icon: Cpu },
-    { id: 'analytics', label: 'Biểu Đồ', icon: LineChart },
+    { id: 'farm-economics', label: 'Hiệu Quả & Chi Phí', icon: TrendingUp },
+    { id: 'device-health', label: 'Sức Khỏe & Failsafe', icon: ShieldAlert, badge: unreadAlertCount },
+    { id: 'analytics', label: 'Biểu Đồ Cảm Biến', icon: LineChart },
     { id: 'simulation', label: 'Giả Lập IoT', icon: Sliders },
-    { id: 'ai-assistant', label: 'AI Sâu Bệnh & Cố Vấn', icon: Sparkles },
+    { id: 'ai-assistant', label: 'AI Sâu Bệnh & IPM', icon: Sparkles },
     { id: 'mqtt-hardware', label: 'ESP32 & MQTT', icon: Radio },
-    { id: 'logs', label: 'Cảnh Báo & Log', icon: Bell, badge: unreadAlertCount },
   ];
 
   return (
@@ -88,6 +122,25 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="text-slate-300 font-medium">{isOnline ? 'ESP32 Online' : 'Mất kết nối'}</span>
             </div>
 
+            {/* 7-Day Schedule & Repeating Cycle Quick Status */}
+            <button
+              onClick={() => setCurrentTab('schedule')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition cursor-pointer text-xs ${
+                currentTab === 'schedule'
+                  ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300 font-semibold shadow-sm shadow-emerald-500/20'
+                  : 'bg-slate-800 border-slate-700 text-emerald-400 hover:bg-slate-700/80 hover:border-emerald-500/40'
+              }`}
+              title="Nhấp để xem & cài đặt Lịch tưới 7 ngày và Vòng lặp tuần hoàn"
+            >
+              <RotateCw className={`w-3.5 h-3.5 text-emerald-400 ${repeatConfig?.enabled ? 'animate-spin-slow' : ''}`} />
+              <span className="font-semibold text-slate-200">{DAY_NAMES[currentDayIndex] || 'Thứ Năm'}</span>
+              <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/30">
+                {repeatConfig?.enabled 
+                  ? (repeatConfig.mode === 'INFINITE' ? `Tuần ${repeatConfig.currentWeek} (Lặp Vô Hạn 🔄)` : `Tuần ${repeatConfig.currentWeek}/${repeatConfig.totalWeeks} 🔄`) 
+                  : 'Lặp Tắt'}
+              </span>
+            </button>
+
             {/* Time Indicator */}
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">
               <Clock className="w-3.5 h-3.5 text-amber-400" />
@@ -109,8 +162,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </div>
 
-          {/* Right Actions: Role Selector & Emergency Stop */}
-          <div className="flex items-center gap-3">
+          {/* Right Actions: Checkbot, Role Selector & Emergency Stop */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Checkbot Assistant Button */}
+            {onOpenCheckbot && (
+              <button
+                onClick={onOpenCheckbot}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-emerald-500/10 transition"
+              >
+                <Bot className="w-4 h-4 text-emerald-400" />
+                <span className="hidden sm:inline">Checkbot AI</span>
+              </button>
+            )}
+
             {/* Role Switcher */}
             <div className="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700 text-xs">
               <UserCircle2 className="w-3.5 h-3.5 text-slate-400 ml-1.5 mr-1" />

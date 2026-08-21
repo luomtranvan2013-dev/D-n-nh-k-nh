@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   SensorData, 
   Zone, 
@@ -10,7 +10,17 @@ import {
   SystemAlert, 
   UserRole,
   PulseState,
-  ScheduleRepeatConfig
+  ScheduleRepeatConfig,
+  CropBatch,
+  FertigationRecipe,
+  FertigationMixMode,
+  HardwareComponentHealth,
+  CameraAnomalyDetection,
+  FarmEfficiencyAnalytics,
+  IrrigationBrainDecision,
+  GrowthStage,
+  CareLogEntry,
+  BotActionPreview
 } from './types';
 import { 
   initialSensorData, 
@@ -22,12 +32,26 @@ import {
   initialLogs, 
   initialAlerts,
   mockHistoryData,
-  mockSoakComparison
+  mockSoakComparison,
+  INITIAL_CROP_BATCHES,
+  INITIAL_FERTIGATION_RECIPES,
+  INITIAL_HARDWARE_HEALTH,
+  INITIAL_CAMERA_ANOMALIES,
+  INITIAL_FARM_EFFICIENCY
 } from './mockData';
 import { calculateRecommendedWaterMl } from './services/irrigationEngine';
+import { evaluateIrrigationDecisionBrain } from './services/irrigationDecisionBrain';
 
 import { Navbar } from './components/Navbar';
 import { Dashboard } from './components/Dashboard';
+import { DigitalTwinView } from './components/DigitalTwinView';
+import { DecisionEngineExplainModal } from './components/DecisionEngineExplainModal';
+import { FertigationController } from './components/FertigationController';
+import { CropBatchLogsView } from './components/CropBatchLogsView';
+import { ZoneCameraAiMonitor } from './components/ZoneCameraAiMonitor';
+import { DeviceHealthAndFailsafeView } from './components/DeviceHealthAndFailsafeView';
+import { FarmEfficiencyView } from './components/FarmEfficiencyView';
+import { SystemWideBotModal } from './components/SystemWideBotModal';
 import { ScheduleView } from './components/ScheduleView';
 import { PlantProfilesView } from './components/PlantProfilesView';
 import { RuleEngineView } from './components/RuleEngineView';
@@ -39,8 +63,8 @@ import { LogsAlertsView } from './components/LogsAlertsView';
 
 export default function App() {
   // Navigation
-  const [currentTab, setCurrentTab] = useState<string>('ai-assistant');
-  const [userRole, setUserRole] = useState<UserRole>('admin');
+  const [currentTab, setCurrentTab] = useState<string>('digital-twin');
+  const [userRole, setUserRole] = useState<UserRole>('owner');
 
   // Core IoT Greenhouse States
   const [sensorData, setSensorData] = useState<SensorData>(initialSensorData);
@@ -52,6 +76,20 @@ export default function App() {
   const [logs, setLogs] = useState<SystemLog[]>(initialLogs);
   const [alerts, setAlerts] = useState<SystemAlert[]>(initialAlerts);
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
+  const [isEmergencyStopped, setIsEmergencyStopped] = useState<boolean>(false);
+
+  // New Advanced State Modules
+  const [cropBatches, setCropBatches] = useState<CropBatch[]>(INITIAL_CROP_BATCHES);
+  const [fertigationRecipes, setFertigationRecipes] = useState<FertigationRecipe[]>(INITIAL_FERTIGATION_RECIPES);
+  const [hardwareHealth, setHardwareHealth] = useState<HardwareComponentHealth[]>(INITIAL_HARDWARE_HEALTH);
+  const [cameraAnomalies, setCameraAnomalies] = useState<CameraAnomalyDetection[]>(INITIAL_CAMERA_ANOMALIES);
+  const [farmEfficiency, setFarmEfficiency] = useState<FarmEfficiencyAnalytics>(INITIAL_FARM_EFFICIENCY);
+
+  // Modals
+  const [isExplainModalOpen, setIsExplainModalOpen] = useState<boolean>(false);
+  const [explainDecision, setExplainDecision] = useState<IrrigationBrainDecision | null>(null);
+  const [isCheckbotOpen, setIsCheckbotOpen] = useState<boolean>(false);
+
   const [repeatConfig, setRepeatConfig] = useState<ScheduleRepeatConfig>({
     enabled: true,
     mode: 'INFINITE',
@@ -112,29 +150,36 @@ export default function App() {
     setAlerts(prev => [newAlert, ...prev]);
   }, []);
 
-  // Emergency Stop (E-STOP) Master Trigger
+  // Emergency stop toggle
   const handleEmergencyStop = () => {
-    // 1. Immediately turn off all pumps and valves
-    setDevices(prev => prev.map(d => ({ ...d, state: false, isLocked: true })));
-    // 2. Abort active pulse cycle
-    setPulseState({
-      active: false,
-      zoneId: null,
-      totalVolumeMl: 0,
-      deliveredVolumeMl: 0,
-      currentPulse: 0,
-      totalPulses: 0,
-      phase: 'IDLE',
-      secondsLeftInPhase: 0
-    });
-    // 3. Log & Alert
-    addLog('FAILSAFE', 'DỪNG KHẨN CẤP (E-STOP) KÍCH HOẠT: Toàn bộ máy bơm và rơ-le đã bị ngắt ngay lập tức!', 'CRITICAL');
-    triggerAlert('DỪNG KHẨN CẤP (E-STOP)', 'Toàn bộ thiết bị chấp hành đã bị ngắt cưỡng bức để đảm bảo an toàn.', 'CRITICAL');
+    const next = !isEmergencyStopped;
+    setIsEmergencyStopped(next);
+    if (next) {
+      setDevices(prev => prev.map(d => ({ ...d, state: false, isLocked: true })));
+      setPulseState({
+        active: false,
+        zoneId: null,
+        totalVolumeMl: 0,
+        deliveredVolumeMl: 0,
+        currentPulse: 0,
+        totalPulses: 0,
+        phase: 'IDLE',
+        secondsLeftInPhase: 0
+      });
+      addLog('FAILSAFE', 'KÍCH HOẠT NGẮT KHẨN CẤP (E-STOP). Mọi máy bơm và van điện từ đã bị khóa an toàn!', 'CRITICAL');
+      triggerAlert('DỪNG KHẨN CẤP (E-STOP)', 'Toàn bộ thiết bị chấp hành đã bị ngắt cưỡng bức để đảm bảo an toàn.', 'CRITICAL');
+    } else {
+      addLog('SYSTEM', 'Khôi phục hệ thống từ chế độ ngắt khẩn cấp. Các thiết bị sẵn sàng hoạt động.', 'INFO');
+    }
   };
 
   // Toggle Actuator Device (Manual Control with Safety Check)
   const handleToggleDevice = (deviceId: string) => {
     if (userRole === 'viewer') return;
+    if (isEmergencyStopped) {
+      addLog('FAILSAFE', 'Không thể bật thiết bị khi hệ thống đang trong trạng thái ngắt khẩn cấp E-STOP!', 'CRITICAL');
+      return;
+    }
 
     setDevices(prev => {
       return prev.map(dev => {
@@ -157,95 +202,174 @@ export default function App() {
     });
   };
 
-  // Switch Zone Mode (AUTO / MANUAL / OFF)
+  // Change Zone Mode
   const handleSetZoneMode = (zoneId: string, mode: Zone['mode']) => {
     if (userRole === 'viewer') return;
     setZones(prev => prev.map(z => z.id === zoneId ? { ...z, mode } : z));
-    addLog('SYSTEM', `Chuyển chế độ vận hành khu vực ${zoneId} sang: ${mode}`, 'INFO');
+    addLog('SYSTEM', `Đổi chế độ khu vực [${zoneId}] sang: ${mode}`, 'INFO');
   };
 
-  // Trigger Smart Pulse Irrigation for a Zone
-  const handleStartSmartIrrigation = (zoneId: string) => {
-    if (userRole === 'viewer') return;
-
-    const targetZone = zones.find(z => z.id === zoneId);
-    if (!targetZone) return;
-    const profile = plantProfiles.find(p => p.id === targetZone.plantProfileId) || plantProfiles[0];
-
-    const decision = calculateRecommendedWaterMl(targetZone, profile, sensorData);
-
-    if (!decision.shouldWater) {
-      addLog('FAILSAFE', `Hủy lệnh tưới cho ${targetZone.name}: ${decision.reason}`, 'WARNING');
-      triggerAlert('Từ Chối Tưới', `${targetZone.name}: ${decision.reason}`, 'WARNING');
+  // Trigger Smart Irrigation
+  const handleStartSmartIrrigation = (zoneId: string, customMl?: number) => {
+    if (isEmergencyStopped) {
+      addLog('FAILSAFE', 'Hệ thống đang ngắt khẩn cấp, hủy lệnh tưới!', 'CRITICAL');
       return;
     }
 
-    // Initiate Pulse-Soak Cycle
-    const totalMl = decision.recommendedVolumeMl;
-    const pulseCount = Math.max(1, Math.ceil(totalMl / 100)); // 100ml per pulse
+    const targetZone = zones.find(z => z.id === zoneId);
+    const targetProfile = plantProfiles.find(p => p.id === targetZone?.plantProfileId);
+    const targetBatch = cropBatches.find(b => b.zoneId === zoneId);
+
+    if (!targetZone || !targetProfile) return;
+
+    // Run Decision Brain Engine
+    const decision = evaluateIrrigationDecisionBrain(targetZone, targetProfile, sensorData, targetBatch);
+    
+    if (decision.failsafeTriggered) {
+      addLog('FAILSAFE', `KHÓA AN TOÀN FAILSAFE CHO ${targetZone.name}: ${decision.failsafeReason || decision.humanExplanation}`, 'CRITICAL');
+      triggerAlert(`Khóa An Toàn ${targetZone.name}`, decision.humanExplanation, 'CRITICAL');
+      return;
+    }
+
+    const volume = customMl || decision.targetVolumeMl;
+    const pulseCount = decision.pulsePlan.pulsesCount;
 
     setPulseState({
       active: true,
       zoneId,
-      totalVolumeMl: totalMl,
+      totalVolumeMl: volume,
       deliveredVolumeMl: 0,
       currentPulse: 1,
       totalPulses: pulseCount,
       phase: 'PULSING',
-      secondsLeftInPhase: 12 // 12 seconds per pulse burst
+      secondsLeftInPhase: 12
     });
 
-    // Turn on pump for target zone
-    setDevices(prev => prev.map(d => {
-      if (d.zoneId === zoneId && d.type === 'PUMP') {
-        return { ...d, state: true };
-      }
-      return d;
-    }));
+    // Turn on zone pump
+    setDevices(prev => prev.map(d => (d.zoneId === zoneId && d.type === 'PUMP' ? { ...d, state: true } : d)));
 
-    addLog('IRRIGATION', `Bắt đầu chu trình tưới ngắt quãng (Pulse-Soak) ${totalMl}ml chia ${pulseCount} đợt cho ${targetZone.name}.`, 'INFO', totalMl);
+    // Increase soil moisture slightly
+    setZones(prev => prev.map(z => z.id === zoneId ? { ...z, soilMoisture: Math.min(95, z.soilMoisture + 15), lastWatered: 'Vừa xong' } : z));
+
+    addLog('IRRIGATION', `Bắt đầu chu trình tưới thông minh (${volume} ml) cho [${targetZone.name}] chia làm ${pulseCount} xung tưới-ngấm.`, 'INFO', volume);
   };
 
-  // Reset schedule repeat cycle
+  // Explain decision handler
+  const handleOpenExplainModal = (zoneId: string) => {
+    const targetZone = zones.find(z => z.id === zoneId) || zones[0];
+    const targetProfile = plantProfiles.find(p => p.id === targetZone.plantProfileId) || plantProfiles[0];
+    const targetBatch = cropBatches.find(b => b.zoneId === zoneId);
+    const decision = evaluateIrrigationDecisionBrain(targetZone, targetProfile, sensorData, targetBatch);
+    setExplainDecision(decision);
+    setIsExplainModalOpen(true);
+  };
+
+  // Fertigation execution
+  const handleExecuteFertigation = (zoneId: string, mode: FertigationMixMode, totalLiters: number) => {
+    const targetZone = zones.find(z => z.id === zoneId) || zones[0];
+    handleStartSmartIrrigation(zoneId, Math.round((totalLiters * 1000) / (targetZone.potCount || 30)));
+    addLog('IRRIGATION', `Kích hoạt Fertigation chế độ ${mode} cho ${targetZone.name} với tổng lưu lượng ${totalLiters} Lít.`, 'INFO', totalLiters * 1000);
+  };
+
+  // Add Care Log Entry
+  const handleAddCareLog = (batchId: string, log: Omit<CareLogEntry, 'id'>) => {
+    const entry: CareLogEntry = {
+      ...log,
+      id: `log-${Date.now()}`
+    };
+    setCropBatches(prev => prev.map(b => {
+      if (b.id === batchId) {
+        return {
+          ...b,
+          careLogs: [entry, ...b.careLogs]
+        };
+      }
+      return b;
+    }));
+    addLog('SYSTEM', `Thêm nhật ký chăm sóc [${log.title}] cho lô cây trồng.`, 'INFO');
+  };
+
+  // Update Batch Growth Stage
+  const handleUpdateBatchStage = (batchId: string, stage: GrowthStage) => {
+    setCropBatches(prev => prev.map(b => {
+      if (b.id === batchId) {
+        return { ...b, currentStage: stage };
+      }
+      return b;
+    }));
+    addLog('SYSTEM', `Cập nhật giai đoạn sinh trưởng của lô cây sang: ${stage}. Bộ não quyết định đã tự động điều chỉnh hệ số tưới!`, 'INFO');
+  };
+
+  // Camera Anomaly Confirmation / Reject
+  const handleConfirmAnomaly = (id: string, actionTaken: string) => {
+    setCameraAnomalies(prev => prev.map(a => {
+      if (a.id === id) {
+        return {
+          ...a,
+          userConfirmation: 'CONFIRMED_ACTION',
+          confirmedBy: userRole === 'owner' ? 'Chủ Nhà Vườn' : 'Kỹ Thuật Viên',
+          confirmedAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+        };
+      }
+      return a;
+    }));
+    addLog('AI_PEST', `Chủ vườn đã phê duyệt hành động xử lý sâu bệnh: ${actionTaken}`, 'WARNING');
+  };
+
+  const handleRejectAnomaly = (id: string) => {
+    setCameraAnomalies(prev => prev.map(a => {
+      if (a.id === id) {
+        return { ...a, userConfirmation: 'REJECTED_FALSE_ALARM' };
+      }
+      return a;
+    }));
+    addLog('AI_PEST', `Đã đánh dấu cảnh báo camera ${id} là Báo động giả.`, 'INFO');
+  };
+
+  // Resolve Alert
+  const handleResolveAlert = (id: string) => {
+    setAlerts(prev => prev.map(a => a.id === id ? { ...a, resolved: true } : a));
+    addLog('SYSTEM', `Đã xử lý xong cảnh báo ${id}`, 'INFO');
+  };
+
+  // Bot action executor
+  const handleExecuteBotAction = (preview: BotActionPreview) => {
+    if (preview.actionType === 'TRIGGER_WATER') {
+      const vol = preview.parameters.volumePerPlantMl || 300;
+      handleStartSmartIrrigation(preview.targetZoneId, vol);
+    }
+  };
+
   const handleResetCycle = () => {
     setCurrentDayIndex(0);
     setRepeatConfig(prev => ({
       ...prev,
-      currentWeek: 1,
-      completedCycles: 0
+      completedCycles: 0,
+      currentWeek: 1
     }));
-    addLog('SYSTEM', 'Đã đặt lại tiến trình chu kỳ 7 ngày về Tuần 1 / Thứ Hai.', 'INFO');
+    addLog('SYSTEM', 'Đã đặt lại chu kỳ 7 ngày về Thứ Hai (Tuần 1).', 'INFO');
   };
 
-  // Pulse & Soak Timer Effect (Real-time seconds tick)
+  // Background Tick for Pulse-Soak Irrigation
   useEffect(() => {
     if (!pulseState.active) return;
 
     const interval = setInterval(() => {
       setPulseState(prev => {
-        if (!prev.active) return prev;
+        if (!prev.active || !prev.zoneId) return prev;
 
         if (prev.secondsLeftInPhase > 1) {
-          return { ...prev, secondsLeftInPhase: prev.secondsLeftInPhase - 1 };
+          return {
+            ...prev,
+            secondsLeftInPhase: prev.secondsLeftInPhase - 1
+          };
         }
 
-        // Phase Transition
+        // Phase finished: Transition between PULSING and SOAKING
         if (prev.phase === 'PULSING') {
-          const mlPerPulse = Math.round(prev.totalVolumeMl / prev.totalPulses);
-          const newDelivered = Math.min(prev.totalVolumeMl, prev.deliveredVolumeMl + mlPerPulse);
-
-          // Turn off pump during SOAK phase
+          // Finished a pulse: Turn off pump for soaking
           setDevices(devs => devs.map(d => (d.zoneId === prev.zoneId && d.type === 'PUMP' ? { ...d, state: false } : d)));
-
-          // Increase soil moisture slightly per pulse
-          if (prev.zoneId) {
-            setZones(zList => zList.map(z => {
-              if (z.id === prev.zoneId) {
-                return { ...z, soilMoisture: Math.min(95, z.soilMoisture + Math.round(15 / prev.totalPulses)) };
-              }
-              return z;
-            }));
-          }
+          const newDelivered = Math.min(prev.totalVolumeMl, Math.round((prev.totalVolumeMl / prev.totalPulses) * prev.currentPulse));
 
           if (prev.currentPulse >= prev.totalPulses) {
             // Completed all pulses
@@ -354,12 +478,21 @@ export default function App() {
         setCurrentTab={setCurrentTab}
         userRole={userRole}
         setUserRole={setUserRole}
+        isSimulating={isSimRunning}
+        setIsSimulating={setIsSimRunning}
+        simulatedTime={simulatedTime}
+        isEmergencyStopped={isEmergencyStopped}
         onEmergencyStop={handleEmergencyStop}
-        isOfflineMode={isOfflineMode}
+        unreadAlertCount={alerts.filter(a => !a.resolved).length}
+        isOnline={!isOfflineMode}
+        onOpenCheckbot={() => setIsCheckbotOpen(true)}
+        currentDayIndex={currentDayIndex}
+        repeatConfig={repeatConfig}
       />
 
       {/* Main App Content Viewport */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+        {/* Tab 1: Dashboard */}
         {currentTab === 'dashboard' && (
           <Dashboard
             sensorData={sensorData}
@@ -375,6 +508,55 @@ export default function App() {
           />
         )}
 
+        {/* Tab 2: Digital Twin Blueprint */}
+        {currentTab === 'digital-twin' && (
+          <DigitalTwinView
+            zones={zones}
+            plantProfiles={plantProfiles}
+            sensorData={sensorData}
+            actuators={devices}
+            cropBatches={cropBatches}
+            onStartSmartIrrigation={handleStartSmartIrrigation}
+            onToggleActuator={handleToggleDevice}
+            onOpenExplainDecision={handleOpenExplainModal}
+          />
+        )}
+
+        {/* Tab 3: Fertigation & Flow Meter Precision */}
+        {currentTab === 'fertigation' && (
+          <FertigationController
+            zones={zones}
+            plantProfiles={plantProfiles}
+            sensorData={sensorData}
+            recipes={fertigationRecipes}
+            actuators={devices}
+            onExecuteFertigation={handleExecuteFertigation}
+            isWateringActive={pulseState.active}
+          />
+        )}
+
+        {/* Tab 4: Crop Batches & Lifecycle Logs */}
+        {currentTab === 'batches' && (
+          <CropBatchLogsView
+            cropBatches={cropBatches}
+            zones={zones}
+            plantProfiles={plantProfiles}
+            onAddCareLog={handleAddCareLog}
+            onUpdateBatchStage={handleUpdateBatchStage}
+          />
+        )}
+
+        {/* Tab 5: Camera AI Vision Monitor */}
+        {currentTab === 'camera-ai' && (
+          <ZoneCameraAiMonitor
+            zones={zones}
+            anomalies={cameraAnomalies}
+            onConfirmAnomaly={handleConfirmAnomaly}
+            onRejectAnomaly={handleRejectAnomaly}
+          />
+        )}
+
+        {/* Tab 6: Schedule 7-Day */}
         {currentTab === 'schedule' && (
           <ScheduleView
             schedule={schedule}
@@ -389,6 +571,7 @@ export default function App() {
           />
         )}
 
+        {/* Tab 7: Plant Profiles */}
         {currentTab === 'profiles' && (
           <PlantProfilesView
             profiles={plantProfiles}
@@ -400,6 +583,7 @@ export default function App() {
           />
         )}
 
+        {/* Tab 8: Rule Engine */}
         {currentTab === 'rules' && (
           <RuleEngineView
             rules={rules}
@@ -410,6 +594,27 @@ export default function App() {
           />
         )}
 
+        {/* Tab 9: Farm Economics & Production Efficiency */}
+        {currentTab === 'farm-economics' && (
+          <FarmEfficiencyView
+            efficiency={farmEfficiency}
+            zones={zones}
+          />
+        )}
+
+        {/* Tab 10: Device Health & 3-Tier Failsafe */}
+        {currentTab === 'device-health' && (
+          <DeviceHealthAndFailsafeView
+            hardwareHealth={hardwareHealth}
+            isEmergencyStopped={isEmergencyStopped}
+            onToggleEmergencyStop={handleEmergencyStop}
+            alerts={alerts}
+            onResolveAlert={handleResolveAlert}
+            logs={logs}
+          />
+        )}
+
+        {/* Tab 11: Analytics Sensor Charts */}
         {currentTab === 'analytics' && (
           <AnalyticsChartsView
             historyData={mockHistoryData}
@@ -418,6 +623,7 @@ export default function App() {
           />
         )}
 
+        {/* Tab 12: IoT Simulation Sandbox */}
         {currentTab === 'simulation' && (
           <SimulationController
             sensorData={sensorData}
@@ -442,6 +648,7 @@ export default function App() {
           />
         )}
 
+        {/* Tab 13: AI Pest Matrix & IPM */}
         {(currentTab === 'ai' || currentTab === 'ai-assistant') && (
           <AiAssistantView
             sensorData={sensorData}
@@ -457,6 +664,7 @@ export default function App() {
           />
         )}
 
+        {/* Tab 14: ESP32 Hardware & MQTT */}
         {(currentTab === 'esp32' || currentTab === 'mqtt-hardware') && (
           <Esp32HardwareView
             sensorData={sensorData}
@@ -471,6 +679,7 @@ export default function App() {
           />
         )}
 
+        {/* Tab 15: Logs & Alerts */}
         {currentTab === 'logs' && (
           <LogsAlertsView
             logs={logs}
@@ -483,6 +692,26 @@ export default function App() {
           />
         )}
       </main>
+
+      {/* Decision Engine Explain Modal */}
+      {explainDecision && (
+        <DecisionEngineExplainModal
+          isOpen={isExplainModalOpen}
+          onClose={() => setIsExplainModalOpen(false)}
+          decision={explainDecision}
+        />
+      )}
+
+      {/* Natural Language System-Wide Checkbot Modal */}
+      <SystemWideBotModal
+        isOpen={isCheckbotOpen}
+        onClose={() => setIsCheckbotOpen(false)}
+        zones={zones}
+        plantProfiles={plantProfiles}
+        sensorData={sensorData}
+        cropBatches={cropBatches}
+        onExecuteBotAction={handleExecuteBotAction}
+      />
     </div>
   );
 }

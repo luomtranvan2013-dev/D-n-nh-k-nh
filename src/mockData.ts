@@ -712,6 +712,295 @@ export const MOCK_SOAK_COMPARISON: SoakComparisonData[] = [
   { timeOffsetMin: 30, soilMoisture: 65, eventDescription: 'Duy trì ẩm độ lý tưởng, không đọng nước bề mặt' }
 ];
 
+// ----------------------------------------------------
+// 1. INITIAL CROP BATCHES (Nhật ký cây trồng / mùa vụ)
+// ----------------------------------------------------
+export const INITIAL_CROP_BATCHES: import('./types').CropBatch[] = [
+  {
+    id: 'batch-tm-01',
+    batchCode: 'LOT-2026-TM01',
+    zoneId: 'zone-a',
+    plantProfileId: 'plant-tomato',
+    name: 'Cà Chua Cherry Đỏ Ruby - Vụ Xuân Hè',
+    variety: 'Ruby F1 Kháng Virus',
+    plantCount: 40,
+    sowingDate: '2026-06-10',
+    transplantDate: '2026-07-01',
+    currentAgeDays: 71,
+    currentStage: 'fruiting',
+    expectedHarvestDate: '2026-09-15',
+    targetYieldKg: 120,
+    actualHarvestKg: 35,
+    status: 'ACTIVE',
+    nutrientFormula: 'Dung dịch A+B (EC 2.2 mS/cm, pH 6.0) + Tăng cường Kali',
+    careLogs: [
+      {
+        id: 'log-01',
+        timestamp: '2026-06-10 08:30',
+        type: 'STAGE_CHANGE',
+        title: 'Gieo hạt khay ươm 84 lỗ',
+        description: 'Giá thể xơ dừa đã xử lý EC < 0.3, ủ ẩm trong phòng tối 48h.',
+        performer: 'Kỹ sư Lâm Văn Hậu'
+      },
+      {
+        id: 'log-02',
+        timestamp: '2026-07-01 07:00',
+        type: 'STAGE_CHANGE',
+        title: 'Cấy cây con vào bầu giá thể Khu A',
+        description: 'Cây con 21 ngày tuổi, 4 lá thật, rễ trắng khỏe. Bắt đầu tưới định mức 150ml/cây.',
+        performer: 'Tổ trưởng Nguyễn Văn Bình'
+      },
+      {
+        id: 'log-03',
+        timestamp: '2026-08-05 06:15',
+        type: 'PRUNE',
+        title: 'Tỉa nhánh nách và quấn dây giàn',
+        description: 'Tỉa chồi nách dưới chùm hoa đầu tiên, quấn dây định hướng thân chính.',
+        performer: 'Công nhân Trần Thị Mai'
+      },
+      {
+        id: 'log-04',
+        timestamp: '2026-08-18 09:00',
+        type: 'HARVEST',
+        title: 'Thu hoạch bói đợt 1',
+        description: 'Thu hái 35kg cà chua đỏ đều, độ ngọt Brix đạt 8.8. Trái căng mọng không bị nứt.',
+        performer: 'Tổ thu hoạch'
+      }
+    ]
+  },
+  {
+    id: 'batch-sb-02',
+    batchCode: 'LOT-2026-SB02',
+    zoneId: 'zone-b',
+    plantProfileId: 'plant-strawberry',
+    name: 'Dâu Tây Hana Mộc Châu - Lô Thể Nghiệm',
+    variety: 'Hana Nhật Bản Cấy Mô',
+    plantCount: 60,
+    sowingDate: '2026-07-15',
+    transplantDate: '2026-08-01',
+    currentAgeDays: 36,
+    currentStage: 'flowering',
+    expectedHarvestDate: '2026-10-20',
+    targetYieldKg: 45,
+    status: 'ACTIVE',
+    nutrientFormula: 'Dinh Dưỡng Dâu Chuyên Dụng (EC 1.4 mS/cm, Canxi-Bo)',
+    careLogs: [
+      {
+        id: 'log-sb-01',
+        timestamp: '2026-08-01 08:00',
+        type: 'STAGE_CHANGE',
+        title: 'Trồng cây mô vào giàn chữ A',
+        description: 'Cây giống nhập từ vườn ươm Mộc Châu, rễ bén nhanh sau 3 ngày.',
+        performer: 'Kỹ sư Lâm Văn Hậu'
+      },
+      {
+        id: 'log-sb-02',
+        timestamp: '2026-08-14 16:30',
+        type: 'PEST_TREATMENT',
+        title: 'Phun phòng trừ phấn trắng bằng nấm Trichoderma',
+        description: 'Phun chế phẩm sinh học định kỳ, kiểm tra lá gốc không có đốm nấm.',
+        performer: 'Tổ kỹ thuật bảo vệ thực vật'
+      }
+    ]
+  },
+  {
+    id: 'batch-ml-03',
+    batchCode: 'LOT-2026-ML03',
+    zoneId: 'zone-c',
+    plantProfileId: 'plant-melon',
+    name: 'Dưa Lưới Huỳnh Long - Lô Vụ Hè',
+    variety: 'Huỳnh Long F1',
+    plantCount: 30,
+    sowingDate: '2026-07-28',
+    transplantDate: '2026-08-08',
+    currentAgeDays: 23,
+    currentStage: 'vegetative',
+    expectedHarvestDate: '2026-10-15',
+    targetYieldKg: 60,
+    status: 'ACTIVE',
+    nutrientFormula: 'NPK 20-20-20 + MgSO4 (EC 1.8 mS/cm)',
+    careLogs: [
+      {
+        id: 'log-ml-01',
+        timestamp: '2026-08-08 07:30',
+        type: 'STAGE_CHANGE',
+        title: 'Chuyển bầu dưa lưới vào Khu C',
+        description: 'Cây phát triển ngọn khỏe, lá xanh bóng.',
+        performer: 'Kỹ sư Nông học'
+      }
+    ]
+  }
+];
+
+// ----------------------------------------------------
+// 2. FERTIGATION RECIPES (Công thức dinh dưỡng A/B/Flush)
+// ----------------------------------------------------
+export const INITIAL_FERTIGATION_RECIPES: import('./types').FertigationRecipe[] = [
+  {
+    id: 'recipe-balanced',
+    name: 'Dinh Dưỡng A+B Tiêu Chuẩn (1:1)',
+    targetEc: 2.2,
+    targetPh: 6.0,
+    ratioA: 50,
+    ratioB: 50,
+    flushDurationSec: 30,
+    description: 'Công thức cân bằng NPK, Canxi Nitrat và Vi lượng Chelate cho giai đoạn nuôi trái.'
+  },
+  {
+    id: 'recipe-growth',
+    name: 'Dinh Dưỡng A (Giàu Đạm & Canxi)',
+    targetEc: 1.6,
+    targetPh: 6.2,
+    ratioA: 80,
+    ratioB: 20,
+    flushDurationSec: 25,
+    description: 'Thúc đẩy vươn ngọn, tạo tán và phát triển bộ lá xanh dày.'
+  },
+  {
+    id: 'recipe-flower',
+    name: 'Dinh Dưỡng B (Giàu Lân, Kali & Vi Lượng)',
+    targetEc: 2.4,
+    targetPh: 5.8,
+    ratioA: 20,
+    ratioB: 80,
+    flushDurationSec: 30,
+    description: 'Kích thích phân hóa mầm hoa, đậu trái và tăng độ ngọt quả.'
+  },
+  {
+    id: 'recipe-flush',
+    name: 'Xả Sạch Đường Ống (Nước Sạch 100%)',
+    targetEc: 0.2,
+    targetPh: 6.5,
+    ratioA: 0,
+    ratioB: 0,
+    flushDurationSec: 60,
+    description: 'Xả sạch cặn muối khoáng trong vòi tưới nhỏ giọt sau mỗi chu kỳ châm phân.'
+  }
+];
+
+// ----------------------------------------------------
+// 3. HARDWARE HEALTH STATUS (ESP32, Sensor, Bơm, Lọc)
+// ----------------------------------------------------
+export const INITIAL_HARDWARE_HEALTH: import('./types').HardwareComponentHealth[] = [
+  {
+    id: 'hw-esp32-main',
+    name: 'ESP32 Node 01 (Bộ Điều Khiển Trung Tâm)',
+    category: 'MCU',
+    status: 'HEALTHY',
+    lastPing: '3 giây trước',
+    rssi: -58,
+    uptimeHours: 342,
+    operatingHoursTotal: 1850,
+    maintenanceDue: false,
+    details: 'Firmware v2.5.0-PRO. Kết nối Wi-Fi 5GHz ổn định, MQTT Broker độ trễ 18ms.'
+  },
+  {
+    id: 'hw-flow-sensor',
+    name: 'Cảm Biến Lưu Lượng Nước (Flow Hall Meter YF-S201)',
+    category: 'SENSOR',
+    status: 'HEALTHY',
+    lastPing: '5 giây trước',
+    operatingHoursTotal: 620,
+    maintenanceDue: false,
+    details: 'Độ chính xác ±3%. Đo lưu lượng thực tế 2.8 - 4.5 Lít/phút. Tích hợp ngắt van tự động.'
+  },
+  {
+    id: 'hw-pump-main',
+    name: 'Máy Bơm Áp Lực Trục Ngang (Main Booster Pump 24V)',
+    category: 'PUMP',
+    status: 'HEALTHY',
+    lastPing: '2 giây trước',
+    operatingHoursTotal: 128,
+    maintenanceCycleHours: 500,
+    maintenanceDue: false,
+    details: 'Áp lực 3.5 bar, trang bị cảm biến rơ-le nhiệt tự ngắt khi kẹt cánh quạt.'
+  },
+  {
+    id: 'hw-dosing-pumps',
+    name: 'Bơm Định Lượng Phân Dinh Dưỡng A & B (Peristaltic Dosing)',
+    category: 'DOSING',
+    status: 'HEALTHY',
+    lastPing: '8 giây trước',
+    operatingHoursTotal: 45,
+    maintenanceCycleHours: 200,
+    maintenanceDue: false,
+    details: 'Định lượng siêu chính xác 0.5 - 20 ml/phút, dẫn dung dịch qua ống silicon chịu hóa chất.'
+  },
+  {
+    id: 'hw-valves-bank',
+    name: 'Cụm 4 Van Điện Từ Phân Khu A/B/C/D (Solenoid 12V)',
+    category: 'VALVE',
+    status: 'HEALTHY',
+    lastPing: '1 giây trước',
+    operatingHoursTotal: 310,
+    maintenanceDue: false,
+    details: 'Van thường đóng (NC). Đã thực hiện 1,420 chu kỳ đóng/mở không phát hiện rò rỉ.'
+  },
+  {
+    id: 'hw-filter-disc',
+    name: 'Bộ Lọc Đĩa Chống Tắc Vòi Nhỏ Giọt (120 Mesh Disc Filter)',
+    category: 'FILTER',
+    status: 'DEGRADED',
+    lastPing: 'Hôm nay',
+    operatingHoursTotal: 480,
+    maintenanceCycleHours: 500,
+    maintenanceDue: true,
+    details: 'Chênh lệch áp suất vào/ra tăng nhẹ 0.4 bar do tích cặn. Khuyến nghị vệ sinh lõi lọc trong 48h.'
+  }
+];
+
+// ----------------------------------------------------
+// 4. ZONE CAMERA ANOMALIES & AI VISION
+// ----------------------------------------------------
+export const INITIAL_CAMERA_ANOMALIES: import('./types').CameraAnomalyDetection[] = [
+  {
+    id: 'cam-det-01',
+    zoneId: 'zone-a',
+    zoneName: 'Khu A (Cà Chua Cherry)',
+    timestamp: 'Hôm nay 08:15',
+    imageUrl: 'https://images.unsplash.com/photo-1592841200221-a6898f307baa?auto=format&fit=crop&w=600&q=80',
+    issueTitle: 'Phát hiện vàng lá rải rác ở tầng lá già phía dưới',
+    issueCategory: 'YELLOWING',
+    confidencePercent: 91,
+    aiAnalysis: 'Ảnh trích xuất từ Camera 01 cho thấy 3 lá tầng gốc có biểu hiện thiếu Nitơ nhẹ hoặc do cây tập trung dinh dưỡng nuôi chùm quả trên cao.',
+    suggestedAction: 'Tỉa bỏ 3 lá vàng ở gốc để thông thoáng giàn; không cần phun thuốc hóa học.',
+    userConfirmation: 'PENDING'
+  },
+  {
+    id: 'cam-det-02',
+    zoneId: 'zone-b',
+    zoneName: 'Khu B (Dâu Tây)',
+    timestamp: 'Hôm qua 15:40',
+    imageUrl: 'https://images.unsplash.com/photo-1464965911861-746a04b4bca6?auto=format&fit=crop&w=600&q=80',
+    issueTitle: 'Tán lá dâu phát triển bình thường, rễ bén tốt',
+    issueCategory: 'HEALTHY',
+    confidencePercent: 96,
+    aiAnalysis: 'Màu lá xanh thẫm, gân lá đều đặn, không có đốm nấm thán thư hay bọ trĩ phá hoại.',
+    suggestedAction: 'Tiếp tục duy trì chế độ tưới nhỏ giọt 2 đợt/ngày.',
+    userConfirmation: 'CONFIRMED_ACTION',
+    confirmedAt: 'Hôm qua 16:00',
+    confirmedBy: 'Kỹ sư Lâm Văn Hậu'
+  }
+];
+
+// ----------------------------------------------------
+// 5. FARM ECONOMICS & EFFICIENCY
+// ----------------------------------------------------
+export const INITIAL_FARM_EFFICIENCY: import('./types').FarmEfficiencyAnalytics = {
+  dailyWaterUsedLiters: 48.5,
+  waterPerPlantMlDaily: 373,
+  waterPerKgYieldEstimated: 18.5, // 18.5 Lít nước / 1 kg quả (tiết kiệm 65% so với tưới tràn)
+  electricityConsumptionKwh: 1.85,
+  estimatedElectricityCostVnd: 5550, // 3,000đ/kWh
+  nutrientAConsumedMl: 140,
+  nutrientBConsumedMl: 140,
+  nutrientCostVnd: 16800,
+  totalOperatingCostTodayVnd: 22350,
+  microclimateComplianceRate: 94.2, // 94.2% thời gian đạt chuẩn vi khí hậu
+  pumpTotalRuntimeMinutes: 38,
+  yieldForecastKg: 225
+};
+
 // Compatibility aliases
 export const initialSensorData = INITIAL_SENSOR_DATA;
 export const initialZones = INITIAL_ZONES;
@@ -723,4 +1012,10 @@ export const initialLogs = INITIAL_SYSTEM_LOGS;
 export const initialAlerts = INITIAL_SYSTEM_ALERTS;
 export const mockHistoryData = MOCK_HISTORY_24H;
 export const mockSoakComparison = MOCK_SOAK_COMPARISON;
+export const initialCropBatches = INITIAL_CROP_BATCHES;
+export const initialFertigationRecipes = INITIAL_FERTIGATION_RECIPES;
+export const initialHardwareHealth = INITIAL_HARDWARE_HEALTH;
+export const initialCameraAnomalies = INITIAL_CAMERA_ANOMALIES;
+export const initialFarmEfficiency = INITIAL_FARM_EFFICIENCY;
+
 

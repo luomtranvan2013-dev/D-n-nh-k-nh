@@ -1,7 +1,7 @@
 {
-  "name": "Nhà Kính IoT Trồng Cây Thông Minh",
-  "description": "Hệ thống giám sát môi trường nhà kính IoT, tưới tiêu tự động thông minh theo cảm biến & hồ sơ cây trồng, lịch 7 ngày, bảo vệ chống úng và AI nông nghiệp.",
-  "requestFramePermissions": [],
+  "name": "Nhà Kính IoT Trồng Cây Thông Minh Pro",
+  "description": "Hệ thống nhà kính IoT nông nghiệp công nghệ cao: Digital Twin blueprint, cảm biến lưu lượng thực tế, fertigation châm phân dinh dưỡng A/B, bộ não quyết định tưới đa nhân tố giải thích được, nhật ký mùa vụ, camera AI giám sát sâu bệnh và phân cấp an toàn 3 cấp độ.",
+  "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
 
